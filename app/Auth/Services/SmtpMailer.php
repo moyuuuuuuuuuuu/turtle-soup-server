@@ -4,13 +4,22 @@ declare(strict_types=1);
 
 namespace App\Auth\Services;
 
+use App\Common\DTO\ProjectMailMessage;
+use App\Common\Services\ProjectMailGateway;
 use RuntimeException;
 
 final class SmtpMailer
 {
-    public function send(string $to, string $subject, string $body): void
+    public function send(string $to, string $subject, string $body, string $idempotencyKey = ''): void
     {
         if (!config('mail.enabled')) {
+            return;
+        }
+        if (ProjectMailGateway::configured()) {
+            ProjectMailGateway::fromConfig()->send(
+                new ProjectMailMessage($to, $subject, $body),
+                $idempotencyKey !== '' ? $idempotencyKey : 'mail_' . bin2hex(random_bytes(16)),
+            );
             return;
         }
         $host = (string) config('mail.host');

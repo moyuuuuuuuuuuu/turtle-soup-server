@@ -30,6 +30,17 @@ final class ProductionConfiguration
         if (filter_var($values['APP_DEBUG'] ?? 'false', FILTER_VALIDATE_BOOL)) {
             $violations[] = 'APP_DEBUG must be false in production';
         }
+        if (filter_var($values['MAIL_ENABLED'] ?? 'false', FILTER_VALIDATE_BOOL)
+            && (($values['MAIL_GATEWAY_URL'] ?? '') !== '' || ($values['MAIL_PROJECT_TOKEN'] ?? '') !== '')) {
+            $parts = parse_url($values['MAIL_GATEWAY_URL'] ?? '');
+            if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])
+                || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+                $violations[] = 'MAIL_GATEWAY_URL must be a safe HTTPS endpoint';
+            }
+            if (preg_match('/^[A-Za-z0-9_-]{32,128}$/D', $values['MAIL_PROJECT_TOKEN'] ?? '') !== 1) {
+                $violations[] = 'MAIL_PROJECT_TOKEN is missing or invalid';
+            }
+        }
         if (filter_var($values['APP_URL'] ?? '', FILTER_VALIDATE_URL) === false
             || !str_starts_with($values['APP_URL'] ?? '', 'https://')) {
             $violations[] = 'APP_URL must use https in production';

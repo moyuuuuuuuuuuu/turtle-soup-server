@@ -34,7 +34,7 @@ final class EmailCodeService
         EmailCode::query()->where('email_normalized', $email)->where('purpose', $purpose)->whereNull('consumed_at')->update(['consumed_at' => $now]);
         $code = (string) random_int(100000, 999999);
         EmailCode::create(['email_normalized' => $email, 'purpose' => $purpose, 'code_hash' => $this->hashCode($email, $purpose, $code), 'request_ip_hash' => self::hashIp($ip), 'expires_at' => date('Y-m-d H:i:s', time() + 600)]);
-        $payload = ['to' => $email, 'subject' => '海龟汤邮箱验证码', 'body' => "你的验证码是 {$code}，10 分钟内有效。请勿转发给他人。"];
+        $payload = ['to' => $email, 'subject' => '海龟汤邮箱验证码', 'body' => "你的验证码是 {$code}，10 分钟内有效。请勿转发给他人。", 'idempotency_key' => 'player_' . bin2hex(random_bytes(16))];
         if (is_callable($this->dispatcher)) {
             ($this->dispatcher)($payload);
         } else {
@@ -66,7 +66,7 @@ final class EmailCodeService
 
     public function notify(string $email, string $subject, string $body): void
     {
-        $payload = ['to' => self::normalizeEmail($email), 'subject' => $subject, 'body' => $body];
+        $payload = ['to' => self::normalizeEmail($email), 'subject' => $subject, 'body' => $body, 'idempotency_key' => 'player_' . bin2hex(random_bytes(16))];
         if (is_callable($this->dispatcher)) {
             ($this->dispatcher)($payload);
         } else {

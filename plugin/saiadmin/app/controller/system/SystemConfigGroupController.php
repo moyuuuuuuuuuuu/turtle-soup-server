@@ -14,7 +14,7 @@ use plugin\saiadmin\service\Permission;
 use plugin\saiadmin\utils\Arr;
 use support\Request;
 use support\Response;
-use plugin\saiadmin\service\EmailService;
+use App\Common\Services\AdminMailService as EmailService;
 use plugin\saiadmin\app\model\system\SystemMail;
 
 /**

@@ -9,6 +9,16 @@ use PHPUnit\Framework\TestCase;
 
 final class ProductionConfigurationTest extends TestCase
 {
+    public function testProductionRejectsIncompleteOrUnencryptedMailGateway(): void
+    {
+        $violations = ProductionConfiguration::violations([
+            'APP_ENV' => 'production', 'MAIL_ENABLED' => 'true',
+            'MAIL_GATEWAY_URL' => 'http://mail.example.test/v1/send', 'MAIL_PROJECT_TOKEN' => '',
+        ]);
+        self::assertContains('MAIL_GATEWAY_URL must be a safe HTTPS endpoint', $violations);
+        self::assertContains('MAIL_PROJECT_TOKEN is missing or invalid', $violations);
+    }
+
     public function testProductionCannotDisableRateLimitsOrUseUnlimitedBudgets(): void
     {
         $violations = ProductionConfiguration::violations([
