@@ -1,0 +1,28 @@
+{
+  "stack": "turtle-soup",
+  "components": [
+    {
+      "service": "server",
+      "key": "KOMODO_SERVER_IMAGE",
+      "repository": "moyuuuuuuuuuuu/turtle-soup-server",
+      "image": "ghcr.io/moyuuuuuuuuuuu/komodo-turtle-soup-server",
+      "context": "."
+    },
+    {
+      "service": "user-web",
+      "key": "KOMODO_USER_WEB_IMAGE",
+      "repository": "moyuuuuuuuuuuu/turtle-soup",
+      "image": "ghcr.io/moyuuuuuuuuuuu/komodo-turtle-soup-user-web",
+      "context": ".",
+      "ref": "06e29db4871624c3e4138023a1334ab35b0c8932"
+    },
+    {
+      "service": "admin-web",
+      "key": "KOMODO_ADMIN_WEB_IMAGE",
+      "repository": "moyuuuuuuuuuuu/turtle-soup-admin",
+      "image": "ghcr.io/moyuuuuuuuuuuu/komodo-turtle-soup-admin-web",
+      "context": ".",
+      "ref": "9c9c52d4050bbdcce7eec9c5c4178db3d0beac81"
+    }
+  ]
+}
