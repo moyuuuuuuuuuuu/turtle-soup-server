@@ -14,6 +14,7 @@ use App\Game\Business\GameBusiness;
 use App\Game\Formats\WebSocketErrorFormat;
 use App\Room\Business\RoomBusiness;
 use App\Room\Repositories\RoomRepository;
+use Fiber;
 use Throwable;
 use Workerman\Connection\TcpConnection;
 use Workerman\Protocols\Http\Request;
@@ -29,6 +30,8 @@ final class GameWebSocket
     private static array $connectionContexts = [];
     /** @var array<int, string> */
     private static array $connectionIps = [];
+    /** @var array<string, true> */
+    private array $pending = [];
 
     public function __construct(private readonly ?RequestLimiter $limiter = null)
     {
@@ -139,6 +142,28 @@ final class GameWebSocket
 
                 return;
             }
+            if (in_array($event, ['v1.game.question', 'v1.game.guess'], true)) {
+                // Re-sending the same frame must not complete the original promise
+                // early with system.busy. A new authentication has its own context.
+                $key = spl_object_id($context) . ':' . $requestId;
+                if (isset($this->pending[$key])) {
+                    return;
+                }
+                $this->pending[$key] = true;
+                (new Fiber(function () use ($connection, $context, $event, $requestId, $payload, $key): void {
+                    try {
+                        $this->handleGame($connection, $context, $event, $requestId, $payload);
+                    } catch (Throwable $exception) {
+                        if ((self::$connectionContexts[$connection->id] ?? null) === $context) {
+                            $this->send($connection, 'v1.game.error', $requestId, WebSocketErrorFormat::format($exception));
+                        }
+                    } finally {
+                        unset($this->pending[$key]);
+                    }
+                }))->start();
+
+                return;
+            }
             $this->handleGame($connection, $context, $event, $requestId, $payload);
         } catch (Throwable $exception) {
             $this->send($connection, 'v1.game.error', $requestId, WebSocketErrorFormat::format($exception));
@@ -188,6 +213,15 @@ final class GameWebSocket
             default => 'v1.game.snapshot',
         };
         $roomId = (string) ($result['room_id'] ?? '');
+        // The requester may have disconnected or authenticated as someone else
+        // while the judge was running. Other valid subscribers still get the result.
+        if ((self::$connectionContexts[$connection->id] ?? null) !== $context) {
+            if ($roomId !== '') {
+                $this->broadcast($roomId, $out, $requestId, $result, $connection->id);
+            }
+
+            return;
+        }
         if ($roomId !== '') {
             $this->attach($connection, $roomId);
             $business = new RoomBusiness();

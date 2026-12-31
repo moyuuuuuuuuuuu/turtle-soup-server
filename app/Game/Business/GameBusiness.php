@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Game\Business;
 
 use App\Auth\Entities\PlayerContext;
+use App\Auth\Services\PlayerPrincipalService;
 use App\Common\Enums\ErrorCode;
 use App\Common\Support\PublicId;
 use App\Game\Contracts\GameJudgeInterface;
@@ -201,6 +202,7 @@ final class GameBusiness
         $this->assertCanAsk($game);
         $questionSnapshot = (array)$game->question_snapshot;
         $result = $this->runJudge($game, $requestId, 'turtle_question_judge_v1', fn () => $this->judge->judgeQuestion($questionSnapshot, $question));
+        (new PlayerPrincipalService())->validate($context);
         $result['matched_point_keys'] = $this->validPointKeys($questionSnapshot, (array)$result['matched_point_keys']);
 
         return Db::transaction(function () use ($context, $id, $requestId, $question, $result) {
@@ -272,6 +274,7 @@ final class GameBusiness
         }
         $questionSnapshot = (array)$game->question_snapshot;
         $result = $this->runJudge($game, $requestId, 'turtle_guess_judge_v1', fn () => $this->judge->judgeGuess($questionSnapshot, $guess));
+        (new PlayerPrincipalService())->validate($context);
         $result['matched_point_keys'] = $this->validPointKeys($questionSnapshot, (array)$result['matched_point_keys']);
 
         return Db::transaction(function () use ($context, $id, $requestId, $guess, $result) {

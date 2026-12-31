@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ai\Services;
 
 use App\Ai\Contracts\ContentParserInterface;
+use Fiber;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\ConnectException;
@@ -17,7 +18,7 @@ use Throwable;
 
 final class CozeContentParser implements ContentParserInterface
 {
-    private readonly ClientInterface $client;
+    private readonly ?ClientInterface $client;
     private readonly LoggerInterface $logger;
 
     /** @var array{base_url:string,token:string,workflow_id:string,workflow_version:string,timeout:int,retries:int,retry_delay_ms:int} */
@@ -39,7 +40,7 @@ final class CozeContentParser implements ContentParserInterface
             'retries' => max(0, (int) ($configured['retries'] ?? 2)),
             'retry_delay_ms' => max(0, (int) ($configured['retry_delay_ms'] ?? 250)),
         ];
-        $this->client = $client ?? new Client(['base_uri' => $this->settings['base_url']]);
+        $this->client = $client;
         $this->logger = $logger ?? Log::channel('default');
     }
 
@@ -49,12 +50,16 @@ final class CozeContentParser implements ContentParserInterface
             throw new RuntimeException('system.config_error');
         }
 
+        $client = $this->client ?? new Client([
+            'base_uri' => $this->settings['base_url'],
+            'handler' => Fiber::getCurrent() === null ? null : CozeIo::handler(),
+        ]);
         $startedAt = microtime(true);
         $attempt = 0;
         do {
             ++$attempt;
             try {
-                $response = $this->client->request('POST', '/v1/workflow/run', [
+                $response = CozeIo::post($client, '/v1/workflow/run', [
                     'headers' => ['Authorization' => 'Bearer ' . $this->settings['token']],
                     'json' => ['workflow_id' => $this->settings['workflow_id'], 'parameters' => $input],
                     'timeout' => $this->settings['timeout'],
@@ -122,7 +127,7 @@ final class CozeContentParser implements ContentParserInterface
     private function delay(int $attempt): void
     {
         if ($this->settings['retry_delay_ms'] > 0) {
-            usleep($this->settings['retry_delay_ms'] * $attempt * 1000);
+            CozeIo::delay($this->settings['retry_delay_ms'] * $attempt);
         }
     }
 
