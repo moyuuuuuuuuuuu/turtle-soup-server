@@ -18,11 +18,23 @@ use app\process\Http;
 
 global $argv;
 
+$httpWorkers = env('WEBMAN_HTTP_WORKERS', '');
+if ($httpWorkers === '') {
+    $httpWorkers = cpu_count() * 4;
+} else {
+    $httpWorkers = filter_var($httpWorkers, FILTER_VALIDATE_INT, [
+        'options' => ['min_range' => 1, 'max_range' => 128],
+    ]);
+    if ($httpWorkers === false) {
+        throw new InvalidArgumentException('WEBMAN_HTTP_WORKERS must be an integer between 1 and 128');
+    }
+}
+
 return [
     'webman' => [
         'handler' => Http::class,
         'listen' => 'http://0.0.0.0:8787',
-        'count' => cpu_count() * 4,
+        'count' => $httpWorkers,
         'user' => '',
         'group' => '',
         'reusePort' => false,
