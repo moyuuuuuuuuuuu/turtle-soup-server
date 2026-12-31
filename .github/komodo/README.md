@@ -15,6 +15,6 @@ Actions → Komodo Release → Run workflow 默认 deploy=false，只构建，�
 
 ## AutoCICD 发布入口
 
-GitHub 托管的检查、计划和部署任务通过 OIDC 访问 https://autocicd.moyuu.ink/v1/notify 。正式 Release 及手工构建、部署条件沿用原设置。检查任务只读，部署按同一运行的提交和镜像摘要执行。网关在 NAS 本地合并发布字段，其他环境变量不传回 Actions。
+GitHub 托管的检查、计划和部署任务通过 OIDC 访问 https://autocicd-relay.janmas-cromwell.workers.dev/v1/notify ，经 Worker 验签后转发到 https://autocicd.moyuu.ink/v1/notify 。正式 Release 及手工构建、部署条件沿用原设置。检查任务只读，部署按同一运行的提交和镜像摘要执行。网关在 NAS 本地合并发布字段，其他环境变量不传回 Actions。
 
 保留仓库中的 KOMODO_API_KEY 和 KOMODO_API_SECRET。autocicd.pub 仅含网关公钥，用于加密每次请求的项目凭据。更换网关密钥需同步公钥。正常发布不再使用 ZeroTier。旧版本仍依赖历史专网配置。部署超时请先检查 Komodo 的更新状态，避免重复执行。

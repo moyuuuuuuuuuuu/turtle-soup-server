@@ -52,7 +52,7 @@ export async function api(request, payload, {fetcher} = {}) {
     throw new Error(`Komodo ${request} returned non-JSON (HTTP ${response.status}${challenge}); check the public API route`);
   }
   // Never print API bodies: Stack configuration and command logs may contain secrets.
-  if (!response.ok || body.error) throw new Error(`Komodo ${request} failed (HTTP ${response.status}); inspect Komodo directly`);
+  if (!response.ok || body.error) throw new Error(`Komodo ${request} failed (HTTP ${response.status}, ${response.headers?.get("x-relay-stage") ?? "edge"}); inspect Komodo directly`);
   return body;
 }
 

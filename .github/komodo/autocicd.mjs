@@ -22,7 +22,7 @@ export function envelope(pub,token,body,key,secret){
 export async function sendNotification(op,data){
   const token=await identity(),body=JSON.stringify({op,data})
   const box=envelope(readFileSync(new URL('./autocicd.pub',import.meta.url)),token,body,process.env.KOMODO_API_KEY,process.env.KOMODO_API_SECRET)
-  const res=await fetch(origin+'/v1/notify',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(95000),
+  const res=await fetch('https://autocicd-relay.janmas-cromwell.workers.dev/v1/notify',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(95000),
     headers:{'content-type':'application/json',authorization:'Bearer '+token,'X-Project-Envelope':box,'User-Agent':'Moyuu-Release/2.0'}})
   return res
 }
