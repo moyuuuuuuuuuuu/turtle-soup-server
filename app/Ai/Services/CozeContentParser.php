@@ -29,6 +29,7 @@ final class CozeContentParser implements ContentParserInterface
         ?ClientInterface $client = null,
         ?array $settings = null,
         ?LoggerInterface $logger = null,
+        private readonly bool $interactive = false,
     ) {
         $configured = $settings ?? config('ai.content_parser');
         $this->settings = [
@@ -55,18 +56,28 @@ final class CozeContentParser implements ContentParserInterface
             'handler' => Fiber::getCurrent() === null ? null : CozeIo::handler(),
         ]);
         $startedAt = microtime(true);
+        // Interactive calls share one monotonic deadline, including backoff.
+        $deadline = hrtime(true) + min(80, $this->settings['timeout']) * 1_000_000_000;
         $attempt = 0;
         do {
+            $timeout = $this->settings['timeout'];
+            if ($this->interactive) {
+                $timeout = ($deadline - hrtime(true)) / 1_000_000_000;
+                if ($timeout < 0.05) {
+                    $this->logFailure('ai.workflow_timeout', $attempt, $startedAt, null);
+                    throw new RuntimeException('ai.workflow_timeout');
+                }
+            }
             ++$attempt;
             try {
                 $response = CozeIo::post($client, '/v1/workflow/run', [
                     'headers' => ['Authorization' => 'Bearer ' . $this->settings['token']],
                     'json' => ['workflow_id' => $this->settings['workflow_id'], 'parameters' => $input],
-                    'timeout' => $this->settings['timeout'],
+                    'timeout' => $timeout,
                 ]);
                 break;
             } catch (ConnectException $exception) {
-                if ($attempt > $this->settings['retries']) {
+                if ($this->interactive || $attempt > $this->settings['retries']) {
                     $this->logFailure('ai.workflow_timeout', $attempt, $startedAt, null);
                     throw new RuntimeException('ai.workflow_timeout', previous: $exception);
                 }
@@ -83,6 +94,10 @@ final class CozeContentParser implements ContentParserInterface
                         : 'ai.workflow_failed';
                     $this->logFailure($code, $attempt, $startedAt, $status);
                     throw new RuntimeException($code, previous: $exception);
+                }
+                if ($this->interactive && hrtime(true) + $this->settings['retry_delay_ms'] * $attempt * 1_000_000 >= $deadline) {
+                    $this->logFailure('ai.workflow_timeout', $attempt, $startedAt, $status);
+                    throw new RuntimeException('ai.workflow_timeout', previous: $exception);
                 }
                 $this->delay($attempt);
             }
@@ -121,6 +136,11 @@ final class CozeContentParser implements ContentParserInterface
 
     private function isRetryable(?int $status): bool
     {
+        // A lost response or 5xx may already have consumed a paid judgement.
+        if ($this->interactive) {
+            return $status === 429;
+        }
+
         return $status === null || $status === 429 || $status >= 500;
     }
 

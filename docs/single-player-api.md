@@ -51,3 +51,15 @@
 `COZE_QUESTION_JUDGE_WORKFLOW_ID` 与 `COZE_GUESS_JUDGE_WORKFLOW_ID`。服务端只
 接受问题判定 `yes / no / irrelevant / partial`，最终猜测必须返回布尔
 `is_solved`；其余结果统一拒绝为 `ai.invalid_response`。
+
+### v1.game.request.status
+
+Authenticated read-only WebSocket command for a lost question or guess reply.
+Use a fresh envelope request_id. Send data {"game_id":"...","kind":"question","target_request_id":"..."}
+or use kind "guess". The server verifies game access and replies only to the
+requesting socket with v1.game.request.result. data.state is missing, processing,
+failed (code), or completed (snapshot). Only committed answers count as completed.
+No AI call, quota reservation or broadcast occurs. Do not replay paid commands
+on transport errors. Game judgement calls share an 80s maximum (or the configured
+timeout when lower), retry only HTTP 429 inside that budget, and leave background
+imports unchanged.

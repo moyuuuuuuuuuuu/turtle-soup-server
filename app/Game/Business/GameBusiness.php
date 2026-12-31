@@ -173,6 +173,37 @@ final class GameBusiness
             ],
         ];
     }
+    /** @return array{state: string, snapshot?: array<string, mixed>, code?: string} */
+    public function judgementStatus(PlayerContext $context, string $id, string $target, string $kind): array
+    {
+        if (trim($target) === '' || strlen($target) > 128 || !in_array($kind, ['question', 'guess'], true)) {
+            ErrorCode::PARAM_ERROR->throw();
+        }
+        $game = $this->required($context, $id);
+        $audit = $this->repository->judgement($game, $target, 'turtle_' . $kind . '_judge_v1');
+        // Judge success is logged before the transaction. Only a committed
+        // answer/guess proves completion. Never send the internal audit payload.
+        $committed = $kind === 'guess'
+            ? $this->repository->duplicateGuess($game, $target)
+            : $this->repository->duplicate($game, $target)?->getAttribute('type') === 'answer';
+        if ($committed) {
+            return ['state' => 'completed', 'snapshot' => GameFormat::snapshot($this->repository->hydrated($game))];
+        }
+        if (!$audit) {
+            return ['state' => 'missing'];
+        }
+        $timeout = ErrorCode::AI_WORKFLOW_TIMEOUT->value;
+        if ($audit->getAttribute('status') === 'failed') {
+            $code = $audit->getAttribute('error_code') === $timeout ? $timeout : ErrorCode::AI_WORKFLOW_FAILED->value;
+            return ['state' => 'failed', 'code' => $code];
+        }
+        $updated = strtotime((string) $audit->getAttribute('update_time'));
+        if ($updated !== false && time() - $updated > 100) {
+            return ['state' => 'failed', 'code' => $timeout];
+        }
+        return ['state' => 'processing'];
+    }
+
     public function ask(PlayerContext $context, string $id, string $requestId, string $question): array
     {
         if (trim($question) === '' || mb_strlen($question) > 500 || trim($requestId) === '' || strlen($requestId) > 128) {

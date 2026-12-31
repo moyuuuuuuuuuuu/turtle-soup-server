@@ -71,6 +71,6 @@ final class CozeGameJudge implements GameJudgeInterface
         $settings['workflow_id'] = (string) ($settings[$type . '_workflow_id'] ?? '');
         $settings['workflow_version'] = 'turtle_' . $type . '_judge_v1';
 
-        return new CozeContentParser(settings: $settings);
+        return new CozeContentParser(settings: $settings, interactive: true);
     }
 }

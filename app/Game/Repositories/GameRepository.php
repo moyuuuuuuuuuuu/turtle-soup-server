@@ -47,6 +47,17 @@ final class GameRepository
     {
         return GameGuess::query()->where('game_id', $game->getAttribute('id'))->where('request_id', $requestId)->exists();
     }
+    public function judgement(Game $game, string $requestId, string $workflow): ?GameAiRequest
+    {
+        $audit = GameAiRequest::query()
+            ->where('game_id', $game->getAttribute('id'))
+            ->where('request_id', $requestId)
+            ->where('workflow', $workflow)
+            ->first(['status', 'error_code', 'update_time']);
+
+        return $audit instanceof GameAiRequest ? $audit : null;
+    }
+
     public function startAiRequest(Game $game, string $requestId, string $workflow): GameAiRequest
     {
         $request = GameAiRequest::query()->firstOrCreate(

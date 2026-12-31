@@ -175,6 +175,17 @@ final class GameWebSocket
     {
         $business = new GameBusiness();
         $gameId = (string) ($payload['game_id'] ?? '');
+        if ($event === 'v1.game.request.status') {
+            $result = $business->judgementStatus(
+                $context,
+                $gameId,
+                (string) ($payload['target_request_id'] ?? ''),
+                (string) ($payload['kind'] ?? ''),
+            );
+            $this->send($connection, 'v1.game.request.result', $requestId, $result);
+
+            return;
+        }
         if ($event === 'v1.game.next') {
             $current = $business->snapshot($context, $gameId);
             $roomId = (string) ($current['room_id'] ?? '');

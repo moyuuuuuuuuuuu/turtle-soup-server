@@ -97,7 +97,21 @@ final class CozeContentParserTest extends TestCase
         return $this->parserFromHandler(new MockHandler($responses));
     }
 
-    private function parserFromHandler(MockHandler $handler, int $retries = 0): CozeContentParser
+    public function testInteractiveRequestsDoNotReplayAmbiguousFailures(): void
+    {
+        foreach ([new ConnectException('timeout', new Request('POST', '/')), new Response(503)] as $failure) {
+            $handler = new MockHandler([$failure, new Response(200, [], '{"code":0,"data":{"ok":true}}')]);
+            try {
+                $this->parserFromHandler($handler, 1, true)->parse([]);
+                self::fail('Expected upstream failure');
+            } catch (RuntimeException $exception) {
+                self::assertStringStartsWith('ai.workflow_', $exception->getMessage());
+                self::assertCount(1, $handler);
+            }
+        }
+    }
+
+    private function parserFromHandler(MockHandler $handler, int $retries = 0, bool $interactive = false): CozeContentParser
     {
         return new CozeContentParser(
             new Client(['handler' => HandlerStack::create($handler)]),
@@ -111,6 +125,7 @@ final class CozeContentParserTest extends TestCase
                 'retry_delay_ms' => 0,
             ],
             new NullLogger(),
+            $interactive,
         );
     }
 }
