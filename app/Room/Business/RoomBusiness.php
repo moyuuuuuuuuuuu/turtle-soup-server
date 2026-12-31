@@ -53,8 +53,7 @@ final class RoomBusiness
             ErrorCode::PARAM_ERROR->throw();
         }
 
-        return Db::transaction(function () use ($gamePublicId, $input, $userId, $maxPlayers, $name, $visibility): array {
-            User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+        return $this->changeRoom($userId, function () use ($gamePublicId, $input, $userId, $maxPlayers, $name, $visibility): array {
             $game = Game::query()->where('public_id', $gamePublicId)->lockForUpdate()->first();
             if (!$game instanceof Game || (int) $game->user_id !== $userId || !in_array($game->status, ['created', 'playing'], true)) {
                 ErrorCode::GAME_NOT_FOUND->throw();
@@ -101,8 +100,7 @@ final class RoomBusiness
     {
         $userId = $this->userId($context);
 
-        return Db::transaction(function () use ($id, $inviteCode, $userId): array {
-            User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+        return $this->changeRoom($userId, function () use ($id, $inviteCode, $userId): array {
             $room = $inviteCode !== '' ? $this->repository->findByInvite($inviteCode, true) : $this->repository->find($id, true);
             if (!$room instanceof Room) {
                 ($inviteCode !== '' ? ErrorCode::ROOM_INVITE_INVALID : ErrorCode::ROOM_NOT_FOUND)->throw();
@@ -502,19 +500,45 @@ final class RoomBusiness
         );
     }
 
+    /**
+     * @param \Closure(): array<string, mixed> $change
+     * @return array<string, mixed>
+     */
+    private function changeRoom(int $userId, \Closure $change): array
+    {
+        // Create and join both serialize on the player, even for a first membership.
+        return Db::transaction(static function () use ($userId, $change): array {
+            User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+            $muted = self::$mutedMembers;
+            try {
+                return $change();
+            } catch (\Throwable $error) {
+                // A rolled-back transfer must not unmute the player on a retry.
+                self::$mutedMembers = $muted;
+                throw $error;
+            }
+        }, 3);
+    }
+
     private function leaveOtherRooms(int $userId, ?int $exceptRoomId = null): void
     {
+        // Discover candidates without locking the gaps between different players.
         $memberships = RoomMember::query()
             ->where('user_id', $userId)
             ->where('status', 'active')
             ->when($exceptRoomId !== null, static fn ($query) => $query->where('room_id', '!=', $exceptRoomId))
             ->orderBy('room_id')
-            ->lockForUpdate()
-            ->get();
+            ->get(['id', 'room_id']);
 
-        foreach ($memberships as $membership) {
-            $room = Room::query()->whereKey($membership->room_id)->lockForUpdate()->first();
+        foreach ($memberships as $candidate) {
+            // Leave, kick and close take the room lock first. Recheck after waiting.
+            $room = Room::query()->whereKey($candidate->room_id)->lockForUpdate()->first();
             if (!$room instanceof Room) {
+                continue;
+            }
+            $membership = RoomMember::query()->whereKey($candidate->id)->lockForUpdate()->first();
+            if (!$membership instanceof RoomMember || $membership->status !== 'active'
+                || (int) $membership->user_id !== $userId || (int) $membership->room_id !== (int) $room->id) {
                 continue;
             }
             $this->deactivateMembership($room, $membership, $userId);

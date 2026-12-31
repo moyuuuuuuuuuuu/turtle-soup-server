@@ -18,24 +18,18 @@ final class PlayerTokenService
     public function issue(User $user, string $deviceId, string $deviceName, string $platform): array
     {
         $this->assertConfigured();
-        $now = date('Y-m-d H:i:s');
         $deviceHash = hash('sha256', $deviceId);
 
-        return Db::transaction(function () use ($user, $deviceHash, $deviceName, $platform, $now): array {
-            $sessions = RefreshSession::query()
-                ->where('user_id', $user->id)
-                ->whereNull('revoked_at')
-                ->where('expires_at', '>', $now)
-                ->lockForUpdate()
-                ->get();
+        return Db::transaction(function () use ($user, $deviceHash, $deviceName, $platform): array {
+            // Serialize issuance on a row that exists even on the first login.
+            $player = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($player->status !== 'active') {
+                ErrorCode::AUTH_USER_DISABLED->throw();
+            }
+            $now = date('Y-m-d H:i:s');
+            $sessions = $this->lockActiveSessions((int) $player->id, $now);
             $refresh = bin2hex(random_bytes(32));
-            $session = RefreshSession::query()
-                ->where('user_id', $user->id)
-                ->whereNull('revoked_at')
-                ->where('expires_at', '>', $now)
-                ->where('device_hash', $deviceHash)
-                ->lockForUpdate()
-                ->first();
+            $session = $sessions->first(static fn (RefreshSession $row): bool => $row->device_hash === $deviceHash);
             if ($session instanceof RefreshSession) {
                 $session->update([
                     'previous_token_hash' => $session->token_hash,
@@ -77,7 +71,30 @@ final class PlayerTokenService
             $session->save();
 
             return $this->response($user, $session, $refresh);
-        });
+        }, 3);
+    }
+
+    /** @return \Illuminate\Support\Collection<int, RefreshSession> */
+    private function lockActiveSessions(int $userId, string $now): \Illuminate\Support\Collection
+    {
+        // A locking range scan on user_id can gap-lock other players' inserts.
+        $ids = RefreshSession::query()
+            ->where('user_id', $userId)
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', $now)
+            ->orderBy('id')
+            ->pluck('id');
+
+        $active = [];
+        foreach ($ids as $id) {
+            $session = RefreshSession::query()->whereKey($id)->lockForUpdate()->first();
+            if ($session instanceof RefreshSession && (int) $session->user_id === $userId
+                && $session->revoked_at === null && $session->expires_at > $now) {
+                $active[] = $session;
+            }
+        }
+
+        return new \Illuminate\Support\Collection($active);
     }
 
     /** @return array{access_token:string,refresh_token:string,expires_in:int,session:array<string,mixed>} */

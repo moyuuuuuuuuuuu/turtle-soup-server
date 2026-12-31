@@ -114,6 +114,59 @@ final class SecurityRegressionTest extends TestCase
         }
     }
 
+    public function testSessionDiscoveryDoesNotLockGapsAndRechecksRevocationByPrimaryKey(): void
+    {
+        $queries = [];
+        $this->connection->expects(self::exactly(3))->method('select')->willReturnCallback(
+            static function (string $sql, array $bindings) use (&$queries): array {
+                $queries[] = [$sql, $bindings];
+                if (count($queries) === 1) {
+                    return [['id' => 4], ['id' => 9]];
+                }
+
+                return [[
+                    'id' => $bindings[0], 'user_id' => 7, 'expires_at' => '2030-01-01 00:00:00',
+                    'revoked_at' => $bindings[0] === 4 ? '2026-01-01 00:00:00' : null,
+                ]];
+            },
+        );
+        $service = new \App\Auth\Services\PlayerTokenService();
+        $sessions = (new \ReflectionMethod($service, 'lockActiveSessions'))->invoke($service, 7, '2026-01-01 00:00:00');
+        self::assertSame([9], $sessions->pluck('id')->all());
+        self::assertStringNotContainsString('for update', $queries[0][0]);
+        self::assertStringContainsString('order by `id` asc', $queries[0][0]);
+        foreach ([1 => 4, 2 => 9] as $index => $id) {
+            self::assertStringContainsString('.`id` = ? limit 1 for update', $queries[$index][0]);
+            self::assertSame([$id], $queries[$index][1]);
+        }
+    }
+
+    public function testRoomTransferLocksRoomBeforeMemberAndSkipsDepartedPlayer(): void
+    {
+        $queries = [];
+        $this->connection->expects(self::never())->method('update');
+        $this->connection->expects(self::exactly(3))->method('select')->willReturnCallback(
+            static function (string $sql, array $bindings) use (&$queries): array {
+                $queries[] = [$sql, $bindings];
+
+                return match (count($queries)) {
+                    1 => [['id' => 9, 'room_id' => 12]],
+                    2 => [['id' => 12, 'status' => 'playing']],
+                    3 => [['id' => 9, 'user_id' => 7, 'room_id' => 12, 'status' => 'left']],
+                    default => self::fail('Unexpected query after departure'),
+                };
+            },
+        );
+        $business = new RoomBusiness();
+        (new \ReflectionMethod($business, 'leaveOtherRooms'))->invoke($business, 7, 13);
+        self::assertStringNotContainsString('for update', $queries[0][0]);
+        self::assertSame([7, 'active', 13], $queries[0][1]);
+        foreach ([1 => 12, 2 => 9] as $index => $id) {
+            self::assertStringContainsString('.`id` = ? limit 1 for update', $queries[$index][0]);
+            self::assertSame([$id], $queries[$index][1]);
+        }
+    }
+
     public function testGameOwnerFallbackOnlyAppliesToSinglePlayer(): void
     {
         $this->connection->expects(self::once())->method('select')->willReturnCallback(static function (string $sql, array $bindings): array {
