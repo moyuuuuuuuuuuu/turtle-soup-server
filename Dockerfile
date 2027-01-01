@@ -9,7 +9,7 @@ RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-
 COPY . .
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-interaction
 
-FROM php:8.2.29-cli-bookworm
+FROM php:8.3-cli-bookworm
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

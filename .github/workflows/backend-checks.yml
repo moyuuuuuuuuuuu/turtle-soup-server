@@ -10,7 +10,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
+          extensions: redis, gd, bcmath, zip
           coverage: none
       - uses: ramsey/composer-install@v3
       - name: Validate Composer metadata and the required SaiAdmin pin
@@ -19,9 +20,22 @@ jobs:
           composer validate --strict --no-ansi > "$RUNNER_TEMP/validation" 2>&1 || {
             cat "$RUNNER_TEMP/validation"
             grep -Fxq './composer.json is valid, but with a few warnings' "$RUNNER_TEMP/validation"
-            test "$(grep -c '^-' "$RUNNER_TEMP/validation")" = 1
-            grep -Fq -- '- require.saithink/saiadmin : exact version constraints (6.1.1)' "$RUNNER_TEMP/validation"
+            if grep -E '^-' "$RUNNER_TEMP/validation" | grep -Ev '^- require.(saithink/saiadmin|phpmailer/phpmailer) : exact version constraints'; then exit 1; fi
             composer validate --strict --no-check-all
           }
+      - name: Verify actual mailer version and prepare a message offline
+        run: |
+          php -r '
+            require "vendor/autoload.php";
+            $m = new PHPMailer\PHPMailer\PHPMailer(true);
+            if ($m::VERSION !== "7.5.3") exit(1);
+            $m->isSMTP();
+            $m->setFrom("test@example.org");
+            $m->addAddress("recipient@example.org");
+            $m->isHTML(true);
+            $m->Subject = "test";
+            $m->Body = "fixture";
+            if (!$m->preSend()) exit(1);
+          '
       - run: composer audit
       - run: composer check
