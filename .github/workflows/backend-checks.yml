@@ -13,6 +13,15 @@ jobs:
           php-version: '8.2'
           coverage: none
       - uses: ramsey/composer-install@v3
-      - run: composer validate --strict
+      - name: Validate Composer metadata and the required SaiAdmin pin
+        run: |
+          php -r 'exit(json_decode(file_get_contents("composer.json"),true)["require"]["saithink/saiadmin"] === "6.1.1" ? 0 : 1);'
+          composer validate --strict --no-ansi > "$RUNNER_TEMP/validation" 2>&1 || {
+            cat "$RUNNER_TEMP/validation"
+            grep -Fxq './composer.json is valid, but with a few warnings' "$RUNNER_TEMP/validation"
+            test "$(grep -c '^-' "$RUNNER_TEMP/validation")" = 1
+            grep -Fq -- '- require.saithink/saiadmin : exact version constraints (6.1.1)' "$RUNNER_TEMP/validation"
+            composer validate --strict --no-check-all
+          }
       - run: composer audit
       - run: composer check
