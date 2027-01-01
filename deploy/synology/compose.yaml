@@ -1,43 +1,6 @@
 name: turtle-soup
 
 services:
-  mysql:
-    image: mysql:8.0
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: ${DB_NAME}
-      MYSQL_USER: ${DB_USER}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      TZ: Asia/Shanghai
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-    volumes:
-      - ./data/mysql:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-    networks: [internal]
-
-  redis:
-    image: redis:7.4-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
-    volumes:
-      - ./data/redis:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep -q PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      TZ: Asia/Shanghai
-    networks: [internal]
-
   server:
     build:
       context: ./sources/server
@@ -45,18 +8,16 @@ services:
     restart: unless-stopped
     env_file: production.env
     user: "${SERVER_UID:-1026}:${SERVER_GID:-100}"
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    environment:
+      DB_HOST: nas-mysql
+      REDIS_HOST: nas-redis
     volumes:
       - ./data/server-runtime:/app/runtime
       - ./data/uploads:/app/public/uploads
     expose:
       - "8787"
       - "8790"
-    networks: [internal]
+    networks: [internal, shared]
 
   user-web:
     build:
@@ -94,3 +55,6 @@ services:
 networks:
   internal:
     driver: bridge
+  shared:
+    external: true
+    name: nas-shared

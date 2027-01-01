@@ -1,3 +1,7 @@
+## NAS production
+
+Use the component workflow in each source repository. Production connects only the backend to the existing nas-shared network, nas-mysql:3306 and nas-redis:6379. Provision the project database, access rights and queue namespace separately. Do not start a new database or run automatic imports during release. Keep the current edge router and existing uploads. The local gateway below is for standalone validation only.
+
 # Synology Container Manager deployment
 
 This directory is the working directory for one Container Manager project. Clone the three repositories into
@@ -11,8 +15,7 @@ docker compose --env-file production.env run --rm --no-deps server php bin/check
 ```
 
 The LAN validation endpoints are `http://NAS_IP:18080` for the user H5 application and
-`http://NAS_IP:18081` for SaiAdmin. MySQL, Redis, Webman HTTP, and WebSocket are only reachable on the
-private Compose network.
+`http://NAS_IP:18081` for SaiAdmin. Only the server joins the external storage network.
 
 `config --quiet` validates Compose without printing expanded passwords. The PHP check reads the
 container environment without starting Webman or connecting to MySQL. It prints variable names and

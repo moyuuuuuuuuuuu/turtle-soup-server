@@ -1,11 +1,8 @@
 name: Backend checks
-
 on:
-  push:
-    branches: [system-manage]
-  pull_request:
-    branches: [system-manage]
-
+  workflow_call:
+permissions:
+  contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
